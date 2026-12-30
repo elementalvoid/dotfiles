@@ -16,15 +16,16 @@ auto_update = true
 [settings.npm]
 bun = true
 
+[settings.github]
+credential_command = "gh auth token"
+
 # Aliases make install/update easier. Instead of `mise up github:mislav/hub`, you can do `mise up hub`.
 [tool_alias]
 # awscli from Aqua is weird, use asdf plugin
 awscli = "asdf:https://github.com/MetricMike/asdf-awscli.git"
-moon = "github:moonrepo/moon"
 pipx = "pipx:vectorcode"
 procs = "github:dalance/procs"
 pup = "github:DataDog/pup"
-vibe = "github:lynaghk/vibe"
 
 [tools]
 argo = "4"
@@ -35,7 +36,6 @@ conftest = "0"
 difftastic = "latest"
 direnv = "2"
 dive = "0"
-golang = "1"
 golangci-lint = "2"
 gradle = "9"
 grpcurl = "1"
@@ -46,7 +46,7 @@ jq = "1"
 k9s = "0"
 kind = "0"
 krew = "0"
-kubectl = "1"
+kubectl = "1.35"
 kubent = "0"
 lua = "5.5"
 neovim = "latest"
@@ -85,10 +85,8 @@ syft = "latest"
 procs = "latest"
 hub = "latest"
 pipx = "latest"
-moon = "latest"
 crane = "latest"
 bun = "latest"
-vibe = "latest"
 pup = "latest"
 "github:steipete/gogcli" = "latest"
 ast-grep = "latest"
@@ -118,4 +116,7 @@ ruff = "latest"
 zizmor = "latest"
 shfmt = "latest"
 "github:recursive-oss/rec" = "latest"
-"github:borghei/ink" = "dev"
+playwright = "latest"
+go = "1.27"
+duckdb = "latest"
+ink = "latest"
