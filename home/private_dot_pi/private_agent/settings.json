@@ -1,12 +1,15 @@
 {
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.12.0",
   "defaultProvider": "anthropic",
   "defaultModel": "claude-opus-5-5",
   "shellCommandPrefix": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\"",
   "theme": "system",
   "enabledModels": [
+    "anthropic/claude-fable-5-2",
     "anthropic/claude-opus-5-5",
-    "anthropic/claude-sonnet-5-5"
+    "anthropic/claude-opus-5-6",
+    "anthropic/claude-sonnet-5-5",
+    "anthropic/claude-sonnet-5-6"
   ],
   "warnings": {
     "anthropicExtraUsage": false
@@ -20,6 +23,12 @@
     "+codemode"
   ],
   "outputPad": 0,
+  "selfUpdateCommand": [
+    "mise",
+    "use",
+    "-g",
+    "pi@latest"
+  ],
   "npmCommand": [
     "mise",
     "exec",
@@ -30,43 +39,39 @@
   "packages": [
     "npm:@dreki-gg/pi-context7@0.2.0",
     {
-      "source": "npm:@plannotator/pi-extension@0.28.36",
+      "source": "npm:@plannotator/pi-extension@0.29.62",
       "extensions": [
         "-"
       ]
     },
     "/Users/matt.klich/code/github/pi-tool-display",
     {
-      "source": "git:github.com/DietrichGebert/ponytail@7801d061243d7b753bad0e0b3c057cd250b11755",
+      "source": "git:github.com/DietrichGebert/ponytail@c01848810e995f356b91dfcf5d1d24fa8c5dda67",
       "skills": [
         "-skills/ponytail-gain/SKILL.md"
       ]
     },
     "git:github.com/elementalvoid/pi-image-tools@56f372fc133b7cd907981c26873022f1e2355f99",
+    "/Users/matt.klich/code/ibotta/pi-extensions-bedrock-sso/extras/bedrock-sso",
     {
-      "source": "git:git@github.com:Ibotta/pi-extensions@12dcfbc517e327bc607e77402de8969c36a6c226",
+      "source": "git:git@github.com:Ibotta/pi-extensions@b40f285bd1366d315f7e5d629f4d482c38238602",
       "extensions": [
         "!extras/**",
-        "!extras/pi-context/index.ts",
+        "+extras/pi-statusline/index.ts",
+        "+extras/pi-context/index.ts",
         "+extras/pi-ask/index.ts",
-        "+extras/multipi/index.ts",
-        "-extras/pi-statusline/index.ts"
+        "+extras/multipi/index.ts"
       ]
     },
-    "npm:pi-lens@4.4.6",
+    "npm:pi-lens@4.9.0",
     {
-      "source": "npm:@tintinweb/pi-subagents@0.22.0",
-      "extensions": [
-        "+src/index.ts"
-      ]
+      "source": "npm:@tintinweb/pi-subagents@0.27.0"
     },
-    "/Users/matt.klich/code/ibotta/pi-extensions/extras/pi-context/",
-    "/Users/matt.klich/code/ibotta/pi-extensions/extras/pi-statusline/",
     "/Users/matt.klich/code/pi-output-styles",
-    "npm:@ogulcancelik/pi-herdr@0.4.1"
+    "npm:@datadog/pi-plugin@0.7.25",
+    "npm:@sting8k/pi-vcc@0.13.2"
   ],
   "tuiMode": "fullscreen",
-  "showCacheMissNotices": true,
   "fullscreenScrollbar": "always",
   "images": {
     "autoResize": true
@@ -78,6 +83,39 @@
   "fullscreenExitOutput": "resume-hint",
   "skills": [
     "-skills/pr/SKILL.md",
-    "-skills/create-pr/SKILL.md"
-  ]
+    "-skills/peer-review-evidence/SKILL.md"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@dreki-gg/pi-context7@0.2.0\",\"scope\":\"user\"}": "0.2.0",
+    "{\"source\":\"/Users/matt.klich/code/github/pi-tool-display\",\"scope\":\"user\"}": "0.5.0",
+    "{\"source\":\"git:github.com/elementalvoid/pi-image-tools@56f372fc133b7cd907981c26873022f1e2355f99\",\"scope\":\"user\"}": "1.4.0",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@12dcfbc517e327bc607e77402de8969c36a6c226\",\"scope\":\"user\"}": "0.18.0",
+    "{\"source\":\"npm:pi-lens@4.4.6\",\"scope\":\"user\"}": "4.4.6",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.22.0\",\"scope\":\"user\"}": "0.22.0",
+    "{\"source\":\"/Users/matt.klich/code/pi-output-styles\",\"scope\":\"user\"}": "0.3.5",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@870bb7bff2fec5a25eec228f6ab6cba508e50c42\",\"scope\":\"user\"}": "0.18.0",
+    "{\"source\":\"npm:pi-lens@4.4.12\",\"scope\":\"user\"}": "4.4.12",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.25.0\",\"scope\":\"user\"}": "0.25.0",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@5b1911f7a3092c239c6aa467e420b2ab8f96f7ff\",\"scope\":\"user\"}": "0.19.0",
+    "{\"source\":\"npm:pi-lens@4.5.1\",\"scope\":\"user\"}": "4.5.1",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.26.1\",\"scope\":\"user\"}": "0.26.1",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@c4479051a9e147444ad19e580804c50fd729f92a\",\"scope\":\"user\"}": "0.21.1",
+    "{\"source\":\"npm:pi-lens@4.5.3\",\"scope\":\"user\"}": "4.5.3",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.26.3\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@a98db64b01a9f652a0dc4a7e770308c1bff3f693\",\"scope\":\"user\"}": "0.22.2",
+    "{\"source\":\"npm:pi-lens@4.6.2\",\"scope\":\"user\"}": "4.6.2",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.27.0\",\"scope\":\"user\"}": "0.27.0",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@60333aee978fe6e4bc3a5810bd56c07e3d5d5812\",\"scope\":\"user\"}": "0.22.3",
+    "{\"source\":\"npm:pi-lens@4.8.0\",\"scope\":\"user\"}": "4.8.0",
+    "{\"source\":\"git:git@github.com:Ibotta/pi-extensions@b40f285bd1366d315f7e5d629f4d482c38238602\",\"scope\":\"user\"}": "0.23.0",
+    "{\"source\":\"npm:pi-lens@4.9.0\",\"scope\":\"user\"}": "4.9.0",
+    "{\"source\":\"npm:@sting8k/pi-vcc@0.13.2\",\"scope\":\"user\"}": "0.13.2"
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  },
+  "radiusIntroShown": true
 }

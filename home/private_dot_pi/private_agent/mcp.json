@@ -1,4 +1,5 @@
 {
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
   "mcpServers": {
     "slack": {
       "url": "https://mcp.slack.com/mcp",
@@ -17,7 +18,8 @@
       }
     },
     "miro-mcp": {
-      "url": "https://mcp.miro.com/"
+      "url": "https://mcp.miro.com/",
+      "enabled": false
     },
     "aws-docs": {
       "url": "https://aws-mcp.us-east-1.api.aws/mcp",
@@ -34,14 +36,16 @@
         "mcp-proxy-for-aws@latest",
         "https://aws-mcp.us-east-1.api.aws/mcp",
         "--metadata",
-        "AWS_REGION=us-east-1",
-        "--read-only"
+        "AWS_REGION=us-east-1"
       ],
       "enabled": false
     },
     "steampipe": {
-      "command": "npx",
-      "args": ["-y", "@turbot/steampipe-mcp"]
+      "command": "pnx",
+      "args": [
+        "-y",
+        "@turbot/steampipe-mcp"
+      ]
     },
     "github": {
       "command": "docker",
@@ -55,7 +59,23 @@
         "GITHUB_HOST",
         "ghcr.io/github/github-mcp-server"
       ],
-      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      },
+      "enabled": false
+    },
+    "awsevents": {
+      "url": "https://api.awsevents.com/mcp",
+      "description": "AWS events (re:Invent): list events and sessions, manage your schedule, reservations, and favorites.",
+      "oauth": {
+        "clientId": "7vmom55m1qstvq8i71ph127bfq",
+        "callbackUrl": "http://localhost:8484/callback",
+        "scope": "openid email events/access"
+      },
+      "enabled": false
+    },
+    "atlassian": {
+      "url": "https://mcp.atlassian.com/v2/mcp"
     }
   }
 }
