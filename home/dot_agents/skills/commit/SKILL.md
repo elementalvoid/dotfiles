@@ -1,158 +1,76 @@
 ---
 name: commit
-description: Create git commit(s) using Conventional Commits. Use when user says "commit", "commit my changes", "save my work", "checkpoint", "stage and commit", "amend the last commit", "amend that", "wip commit", or wants to commit and push.
-allowed-tools: Bash(git add:*),Bash(git rm:*), Bash(git status:*), Bash(git commit:*), Bash(git log:*), Bash(git branch:*), Bash(git push:*), Bash(git diff:*), Bash(git rev-parse:*), AskUserQuestion
-agent: Explore
+description: Create git commits with Conventional Commits messages. Use when the user asks to commit, checkpoint or save work, amend the last commit, or commit and push.
+allowed-tools: Bash(git add:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git commit:*), Bash(git push:*), Bash(git rev-parse:*)
 ---
 
-## Context
+Commit the current changes as one or more atomic commits. Each commit has one purpose and a Conventional Commits message.
 
-- Current git status: !`git status`
-- Current branch: !`git branch --show-current`
-- Recent commits: !`git log --oneline -10`
-- [Conventional Commits specification](conventional-commits-reference.md)
+The request can set these options, as a flag or in words:
 
-## What This Command Does
+- `--push`, `-p`: push after the commit.
+- `--amend`, `-a`: amend the last commit.
+- `--no-stage`: commit only what is staged.
+- `--all`, `-A`: stage all changes and ask nothing.
+- `--wip`: make a `chore: wip` checkpoint with no analysis.
 
-1. Parses flags from `$ARGUMENTS`
-2. Uses current git status context to understand which files are staged
-3. Stages files (unless `--no-stage` or `--amend` is passed)
-4. Performs a `git diff` to understand what changes are being committed
-5. Analyzes the diff to determine if multiple distinct logical changes are present
-6. If multiple distinct changes are detected, suggests breaking the commit into multiple smaller commits
-7. For each commit (or the single commit if not split), creates a commit message using Conventional Commits specification
-8. Optionally pushes after committing based on flags
+## 1. Read the state
 
-## Best Practices and Rules
+Run `git status`, `git branch --show-current`, and `git log --oneline -10`.
 
-- Atomic commits: each commit should contain related changes that serve a single purpose
-- Present tense, imperative mood: write commit messages as commands (e.g., "add feature" not "added feature")
-- Concise first line: keep the first line under 72 characters
-- Never commit to `main`/`master`: always use a feature branch
-- Always use lowercase branch names (never uppercase, never mixed case)
-- Do not commit files that likely contain secrets (.env, credentials.json, etc) without approval. Warn the user if they specifically request to commit those files
-- Never use git commands with the -i flag (like git rebase -i or git add -i) since they require interactive input which is not supported
-- If there are no changes to commit (i.e., no untracked files and no modifications), do not create an empty commit
-- **Never use heredocs (`<<EOF`)** in commit commands — the `Bash` tool runs commands via `bash -c`, which does not support heredocs reliably and will produce `unexpected EOF` errors.
-- For multi-line commit messages, write the message to a temp file and use `git commit -F`:
-<example>
-printf '%s\n' 'feat: add new feature' '' 'Body of the commit message' 'with multiple lines' '' 'Refs: PROJ-123' > /tmp/commit_msg.txt && git commit -F /tmp/commit_msg.txt && rm -f /tmp/commit_msg.txt
-</example>
-- For single-line commit messages, a simple `-m` string is fine:
-<example>
-git commit -m "fix: correct typo in README"
-</example>
+- If the branch is `main` or `master`, stop. Tell the user to switch to a feature branch.
+- If there are no changes and this is not an amend, stop. An empty commit has no use.
+- With `--wip`: run `git add -A`, then `git commit -m 'chore: wip'`, then go to step 5.
 
-## Step 0 — Parse Arguments
+## 2. Choose the changes
 
-Parse `$ARGUMENTS` for optional flags before doing anything else:
+- `--no-stage`: use what is staged.
+- `--all`, or nothing is staged: use all changes.
+- Something is staged and there is no option: ask the user to choose the staged files or all changes.
 
-- `--help` / `-h` → print usage and exit
-- `--push` / `-p` → push to remote after committing
-- `--no-push` → skip push even if a default push behavior is configured
-- `--amend` / `-a` → amend the last commit instead of creating a new one
-- `--no-stage` → only commit what is already staged; skip staging logic entirely
-- `--all` / `-A` → force-stage all changes without prompting
-- `--wip` → create a quick `chore: wip` checkpoint commit with no analysis
+Read the changes: `git diff --cached` for the staged files, or `git diff HEAD` and each untracked file for all changes.
 
-**If `--help` / `-h` is passed**, print the following and stop — do not run any git commands:
+If a file can hold secrets (`.env`, credentials, keys), ask the user before you stage it.
+
+If the changes have more than one purpose, propose a split and ask the user to confirm. Examples are a fix together with a feature, or changes to unrelated areas. Split by file, because hunk staging is interactive. A file with two purposes goes to the commit of its main purpose. With `--no-stage`, do not split. Tell the user that the commit has more than one purpose.
+
+Done when: each changed file belongs to exactly one commit, or the user chose to leave it out.
+
+## 3. Write each message
 
 ```text
-Usage: /commit [options]
+<type>[(scope)][!]: <subject>
 
-Options:
-  -h, --help       Show this help message
-  -p, --push       Push to remote after committing
-      --no-push    Skip push (overrides --push)
-  -a, --amend      Amend the last commit instead of creating a new one
-      --no-stage   Only commit already-staged files; skip staging logic
-  -A, --all        Stage all changes without prompting
-      --wip        Create a quick chore: wip checkpoint commit
+<body>
 
-Examples:
-  /commit
-  /commit --push
-  /commit --amend
-  /commit --wip --push
-  /commit --all --push
-  /commit --no-stage
+Refs: PROJ-123
 ```
 
-**Branch safety check:** if current branch is `main` or `master`, stop and tell the user they must be on a feature branch before committing (applies to all flows including `--wip`).
+- **Type**: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, or `chore`. For a breaking change, add `!` and a `BREAKING CHANGE: <what breaks>` footer.
+- **Subject**: imperative mood, lowercase, no period. It says what the change does, not which files it touches. The full first line is 72 characters or fewer.
+- **Scope and style**: do what the recent log does.
+- **Body**: the why, and what the diff cannot show. Omit the body when the subject says it all.
+- **Refs**: the Jira key from the branch name, in uppercase (`PROJ-123/x`, `proj-58/feat/x`). If the branch has no key, ask the user once and use the answer for each commit. An empty answer means no footer.
 
-## Step 1 — Stage Files
+With `--amend`, write the message from the last message (`git log -1 --format=%B`) and the staged diff. Show the message and ask the user to confirm. If `git status` shows that the last commit is already on the upstream, first tell the user that the push will need a force push.
 
-**Skip this step entirely if `--no-stage` is passed** (applies to both normal and `--amend` flows).
+## 4. Commit
 
-- If `--all` / `-A` is passed: run `git add -A` without prompting.
-- If specific files are already staged and `--all` was not passed: use `AskUserQuestion` to ask the user how to proceed (e.g., "You have 3 files staged. Do you want to commit these as-is, or let the agent automatically stage all changes?")
-- If 0 files are staged: automatically add all modified and new files with `git add -A`.
+For each commit:
 
-> **When used with `--amend`:** staging works the same way — use `--no-stage` to amend using only what is already staged, `--all` to stage everything first, or let the agent prompt as usual.
+1. Stage its files: `git add <paths>`, or `git add -A` for one commit of all changes. Skip this with `--no-stage`.
+2. Commit. Add `--amend` for an amend.
+   - Subject only: `git commit -m '<subject>'`. Single quotes stop the shell from expanding backticks and `$`.
+   - With a body or footer: write the message to `/tmp/commit-msg.txt` with the file write tool, then run `git commit -F /tmp/commit-msg.txt`.
 
-## Step 2 — WIP Fast Path
+If a commit fails, report the error and stop.
 
-**Only runs if `--wip` is passed.**
+## 5. Push
 
-1. Run `git add -A` (stage everything).
-2. Commit immediately: `git commit -m "chore: wip"`
-3. Skip to **Step 6 — Push** (respecting `--push` / `--no-push`).
+Push only when the user asked for it.
 
-## Step 3 — Amend Flow
+- If `git rev-parse --abbrev-ref @{u}` shows an upstream, run `git push`.
+- If there is no upstream, run `git push -u origin HEAD`.
+- If the push fails, report the error and stop. A force push needs the user's explicit request.
 
-**Only runs if `--amend` is passed.**
-
-1. Run `git diff --cached` to show what is staged for the amended commit.
-2. Re-synthesize a commit message by combining:
-   - The existing last commit message (`git log -1 --pretty=%B`)
-   - The updated diff
-3. Show the user the proposed amended message and confirm with `AskUserQuestion` before proceeding.
-4. Run `git commit --amend -m "<message>"`.
-5. Skip to **Step 6 — Push**.
-
-## Step 4 — Analyze Diff and Split
-
-Run `git diff --cached` to understand what is staged.
-
-Analyze the diff to determine if multiple distinct logical changes are present. Consider splitting based on:
-
-1. **Different concerns**: changes to unrelated parts of the codebase
-2. **Different types of changes**: mixing features, fixes, refactoring, etc.
-3. **File patterns**: changes to different types of files (e.g., source code vs. documentation)
-4. **Logical grouping**: changes that would be easier to understand or review separately
-5. **Size**: very large changes that would be clearer if broken down
-
-If multiple distinct changes are detected, suggest breaking into multiple smaller commits and confirm with the user.
-
-## Step 5 — Compose and Commit
-
-For each commit (or the single commit):
-
-**Jira Issue Key:**
-
-- If the branch name has the scheme `PROJ-123/branch-name` or `proj-58/feat/branch-name`, extract the issue key (e.g. `PROJ-123` or `PROJ-58`).
-- Otherwise use `AskUserQuestion` to ask the user for a Jira issue key (may be left blank).
-
-**Commit message (Conventional Commits):**
-
-- Derive the type from the diff: `feat` / `fix` / `chore` / `refactor` / `docs` / `ci` / `test`
-- Concise imperative subject line ≤ 72 characters
-- Optional body if the change warrants explanation
-- Footer: `Refs: PROJ-123` (if a Jira key was found)
-
-Run `git commit -m "<message>"`.
-
-## Step 6 — Push
-
-**Skip this step if `--no-push` is passed.**
-**Only run this step if `--push` / `-p` is passed** (or `--wip --push`, etc.).
-
-Detect whether the branch has an upstream:
-
-```bash
-git rev-parse --abbrev-ref @{u} 2>/dev/null
-```
-
-- If upstream exists: run `git push`.
-- If no upstream: run `git push -u origin $(git branch --show-current)`.
-- If push fails (non-fast-forward or other error): report the error and stop — do not force-push.
+Report the hash and subject of each commit, and each changed file that is still not committed.

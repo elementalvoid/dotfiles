@@ -1,32 +1,27 @@
 # Deep Security Review & Risk Rubric
 
-This is the inspection contract for every candidate **install or update**. The goal is not to
-read every line — it is to catch the classes of change that turn a routine
+This is the inspection contract for every candidate **install or update**. The reviewer reads
+every changed line of code that pi can load, and is the final security review: it exists to catch
+what upstream missed. The checklist below names the classes of change that turn a routine
 version bump into a supply-chain compromise. Extensions run with full system
 permissions, so treat each update as installing new code from a third party.
 
 ## How installs run here (context for weighting findings)
 
-pi does **not** pass `--ignore-scripts`; it relies on the configured package
-manager's default (see the inventory's `packageManager` field). On **bun**
-(current setup) dependency lifecycle scripts are **blocked by default** (opt-in
-`trustedDependencies` + bun's built-in auto-trust allowlist), so a dependency
-`postinstall` is normally inert. On **npm** everything runs. Two caveats hold
-regardless of manager: a **git extension's own root scripts run** (pi installs
-inside the clone dir, so the extension is the root project, not a dependency),
-and the manager can change. Rate install-script findings against the active
-`packageManager`, and always state which manager the finding assumes.
+pi does **not** pass `--ignore-scripts`. It relies on the default of the configured package
+manager, which `pi-ext.ts inventory` reports as `packageManager`. bun and pnpm (v10+) block
+**dependency** lifecycle scripts by default and list them as "ignored build scripts". npm runs
+every script. Two facts hold for every manager:
+
+- A **git extension's own root scripts run**, because pi installs inside the clone dir and the
+  extension is the root project.
+- The manager can change, so state which manager each install-script finding assumes.
 
 ## Golden rules
 
-- **Never execute the code you are evaluating.** Do all fetch/extract in a
-  throwaway temp dir using plain `curl`/`tar`/`git` (no package manager, so no
-  scripts). Do not run the extension, its build, or its lifecycle scripts
+- **Never execute the code you are evaluating.** `pi-ext.ts fetch` is the
+  fetch step. Do not run the extension, its build, or its lifecycle scripts
   during review.
-- **Prefer manager-agnostic tooling.** Use the npm registry HTTP API for
-  metadata/tarballs so review works regardless of the active manager (and even
-  if node is uninstalled); reserve the reported `packageManager` for `audit`
-  and real installs.
 - **Inspect the artifact that will actually run.** For npm that is the
   published tarball, not just the git tag. For git it is the exact commit.
 - **Diff the metadata before the logic.** `package.json`, dependencies, scripts,
@@ -45,51 +40,26 @@ risk, and an unreviewable amount of code is itself a medium-or-worse finding.
 
 ## What to gather per candidate
 
-### npm
+`pi-ext.ts fetch` gathers everything mechanically into a temp workspace and writes
+`summary.json`. It uses only `curl`-equivalent HTTP, `tar`, and `git`, so it runs no package code:
 
-Primary source is the registry JSON at `https://registry.npmjs.org/<name>`
-(manager-agnostic; `bun info <name> --json` is an equivalent convenience).
+- npm: integrity check of both tarballs, provenance, maintainers and publisher, deprecation,
+  publish age, `package.json` metadata diff, `diff.patch` (tarball vs tarball), and the
+  tarball-vs-git comparison at the release commit (gitHead, then tag, then the version-bump
+  commit, which is marked APPROXIMATE).
+- git: reachability from the default branch, relation to the installed SHA (update, DOWNGRADE,
+  or DIVERGED, plus the commits a move would lose), commit list with authors and signature
+  status, `package.json` metadata diff, and `diff.patch`.
+- First install: the same, against an empty baseline, so the diff is the whole package.
+- Both: `reviewChunks`, each with its own `chunk-<i>.patch` of code files only (up to 20,000 patch lines), and
+  `bundles.json` (added URLs, env vars, modules, and sink counts for each minified bundle; for
+  each wasm, its sha256, imports, and `capabilities`: imports beyond linker plumbing and pure libc).
+- Both: a scan of added code lines (docs, tests, and images skipped): `newHosts`, the hosts
+  that no removed line mentions, and regex hits with file:line per checklist category.
 
-1. Versions & channel: `versions` (all published), `dist-tags` (what `latest`
-   points to), `time` (publish dates — a `latest` only hours old deserves more
-   scrutiny). All present in the registry JSON.
-2. Ownership & provenance:
-   - `maintainers` in the registry JSON — compare against the currently
-     installed version's maintainers. **A change of maintainers/owners is a
-     high-risk signal**, especially paired with a sudden version jump.
-   - `dist.integrity` and `dist.signatures` / `dist.attestations` per version —
-     registry signature / provenance status. (`bun audit` reports vulns but not
-     signatures; use the registry fields for provenance.)
-3. Advisories: `<packageManager> audit` (`bun audit` / `bun pm scan`) against
-   the candidate; also check GitHub Security Advisories for the package.
-4. Deprecation: the `deprecated` field on the version object in the registry
-   JSON.
-5. The tarball itself (no manager, no scripts):
-
-   ```text
-   cd "$(mktemp -d)"
-   curl -sL "$(node -e '...dist.tarball...')" -o pkg.tgz   # url from registry JSON
-   tar -xzf pkg.tgz         # extracts to package/
-   ```
-
-   Diff `package/package.json` and source against the currently installed
-   version (installed copy lives under the manager's node_modules dir in the
-   inventory).
-6. Follow to git (required by the workflow): read the `repositoryUrl` from the
-   inventory, then compare the tag/ref for the current vs candidate version.
-   **Flag any divergence between the npm tarball contents and the git tag** —
-   published code that does not match its open-source repo is a red flag.
-
-### git
-
-1. `git ls-remote <repoUrl>` — enumerate branches/tags and their SHAs; identify
-   the default branch head.
-2. Fetch into a temp clone, then confirm the **candidate SHA is reachable**:
-   `git merge-base --is-ancestor <candidateSha> <defaultBranchSha>` (or that it
-   is an exact tag/branch tip). An unreachable/orphan SHA (possible force-push)
-   is disqualifying until explained.
-3. `git log --oneline <currentSha>..<candidateSha>` and
-   `git diff <currentSha> <candidateSha>` for the full change set.
+The reviewer reads `summary.json`, then reads its `chunk-<i>.patch` from the first line to the last. Add by hand only
+what the script cannot know: GitHub Security Advisories for the package, and the age and owners
+of each new dependency.
 
 ## The diff checklist (what to actually look for)
 
@@ -136,8 +106,9 @@ Assign one rating per candidate with a one-line rationale tied to findings.
 
 Recommendation policy:
 
-- Recommend **only** the safest reachable target, not reflexively `latest`.
-  A patch/minor with a clean diff beats a major with churn.
+- Present every option `check` finds, and recommend the newest release at least
+  7 days old. A newer release stays a choice for the user, with its fresh-delta
+  risk and its age shown. A patch/minor with a clean diff beats a major with churn.
 - For **medium+**, default recommendation is *hold* or *update to an earlier
   safe version*, and say exactly what a human should eyeball before approving.
 - Present **majors** separately from patch/minor even when they look clean, so

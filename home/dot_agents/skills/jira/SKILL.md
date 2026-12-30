@@ -1,174 +1,168 @@
 ---
 name: jira
-description: Drive Jira Cloud from the terminal using the purpose-built `jira` CLI in this skill — read issues, search via JQL, create/edit issues (including children under an epic with `--parent`), link dependencies with sane semantics (`<blocker> --blocks <blocked>`), transition status, add/edit comments, upload file attachments, and assign users. Rich text is authored in Markdown (with `:::panel`, `:::expand`, `:::quote` containers for ADF-only constructs) and converted to ADF automatically; ADF can also be supplied directly when needed. Use this skill whenever the user asks to view/edit/create Jira issues, plan out an epic's children, update an issue description from a plan or mind-map, wire up "blocks"/"is blocked by" relationships, push a planning doc into Jira, or transition a workflow, or says "begin work on <ticket>" / "let's start <ticket>" / "pick up <ticket>". Also use it any time the user mentions Atlassian, ADF, JQL, or wants to push a planning doc into Jira — even if they don't explicitly say "Jira."
+description: Read and change Jira Cloud issues through the Atlassian MCP - view, search with JQL, create, edit, link, transition, rank, comment, attach, assign. Use when the user mentions Jira, an issue key such as ENP-123, an epic, or JQL, wants a plan pushed into Jira, or says to begin, start, or pick up a ticket.
 ---
 
-# Jira CLI
+# Jira through the Atlassian MCP
 
-`scripts/jira` is a self-contained CLI that talks directly to Jira Cloud REST. Use it — don't write shell or Python wrappers. Run `jira <cmd> --help` for flag reference. For API landmines see `references/gotchas.md`.
+The Atlassian tools work only inside `codemode`. Start every script with this prelude. The recipes below write it as `// PRELUDE`.
 
-**Link direction reads left to right:** `jira link add A --blocks B` means *A blocks B*. Also `--blocked-by` for the other direction. See [Links](#links-direction-reads-left-to-right) — and never verify direction by eye, use `linkedIssues()` JQL.
-
-**Path note:** `<skill>` below means *the directory containing this SKILL.md file* — i.e. `dirname` of whatever path you read to load these instructions. Don't assume a fixed location (e.g. `~/.pi/agent/skills/jira`); resolve it from how you actually got here, since skills can be loaded from more than one root.
-
-**Run it by its full path.** The examples write `jira …` for short; run each one as `<skill>/scripts/jira …`. Don't add `scripts/` to `PATH`, and don't export `PATH` for `uv`: `uv` is already on `PATH`.
-
-## STOP: "begin work on KEY" means transition it first
-
-If the user says begin / start / pick up / work on / take a ticket, run these **before** writing any code, reading any repo, or planning anything. The coding task does not replace this — do both, this part first:
-
-```bash
-jira view KEY                        # 1. read it; show the markdown to the user
-jira transition KEY                  # 2. list available transitions (names vary per project)
-jira transition KEY "In Progress"     # 3. pick the listed name meaning in-progress
-jira assign KEY @me                   # 4. if unassigned
+```js
+const A = async (name, args = {}) => {
+  const r = await tools["mcp__atlassian__" + name](args);
+  const text = r.content.map(c => c.text ?? "").join("");
+  if (r.isError) throw new Error(`${name}: ${text.slice(0, 600)}`);
+  const j = JSON.parse(text.split("\n")[0]);
+  return j.data ?? j;
+};
+const cloudId = (await A("getAccessibleAtlassianResources")).resources[0].cloudId;
+const R = (name, inputs) => A("executeRead", { name, cloudId, inputs });
+const W = (name, inputs) => A("executeWrite", { name, cloudId, inputs });
 ```
 
-Steps 2–4 are not optional and not "nice to have at the end." Skip step 3 only if `view` already shows an in-progress status; ask first before reassigning away from another person. Report what you transitioned in one line, then get on with the work.
+- **`A(tool, args)`** calls a listed tool and returns the parsed payload. It throws on an error, with the error text. Listed tools: `getJiraIssue`, `searchJiraIssuesUsingJql`, `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `listJiraIssueComments`, `atlassianUserInfo`, `discover`.
+- **`R(op, inputs)` and `W(op, inputs)`** run an operation that is not a listed tool, such as `listJiraIssueTransitions` or `createJiraIssueLink`.
+- **Use a recipe when one fits.** For other work, find the operation with `A("discover", { query })` and copy its input names from the result.
+- **Inputs:** before the first call to a tool that has no recipe here, run `return await describeTool("mcp__atlassian__<name>")` and read the whole result. Input names changed between MCP versions, so do not guess them.
+- **Reads:** pass `view: "evidence"` to `getJiraIssue` and `searchJiraIssuesUsingJql`. The default `compact` view leaves out `parent`, `issuetype`, `reporter`, links, and custom fields, even when you name them in `fields`.
+- **Return a projection.** Make the script return only the fields you need, not the raw payload. An evidence search of 20 issues is about 150K characters, because it includes each description.
+- **Do the whole job in one script** when the steps do not need your judgment between them: look up, change, then verify.
 
-## TL;DR
+## "Begin work on KEY": transition first
 
-```bash
-# Setup (once): get a token at https://id.atlassian.com/manage-profile/security/api-tokens
-export JIRA_API_USER="you@example.com"
-export JIRA_API_TOKEN="..."
-export JIRA_BASE_URL="https://your-site.atlassian.net"
-<skill>/scripts/jira ping        # verify
+When the user says to begin, start, pick up, or take a ticket, do these before any other work. Other work includes reading the repo, planning, and writing code.
 
-# Read
-jira view ENP-134                                              # TTY: markdown; pipe: JSON
-jira search --jql "parent = ENP-44" --all
+1. Read the issue with `getJiraIssue` and show it to the user.
+2. If the status is not an in-progress status, use the move recipe below to move it to one.
+3. If the issue has no assignee, set `assignee` with `editJiraIssue`. Get your accountId from `atlassianUserInfo`. If another person is the assignee, ask before you change it.
+4. Report the transition in one line, then start the work.
 
-# Write
-jira edit ENP-134 --md plan.md
-jira create --project ENP --type Story --parent ENP-44 --summary "..." --md story.md
-jira link add ENP-44 --blocks ENP-45          # ENP-44 blocks ENP-45
-jira link add ENP-45 --blocked-by ENP-44      # identical link, stated the other way
-jira transition ENP-134 "In Progress"
-jira comment add ENP-134 --md update.md
-jira attach ENP-134 screenshot.png                            # upload an attachment
-jira users "Alice"                                             # find accountIds
+## Move issues to a status or a board column
+
+The user can name a status, such as "Selected for Development", or a board column, such as "To Do". A column can hold more than one status, so look up the board first. The transition name can differ from the status it leads to, so match `to`.
+
+Look up, then return the choices:
+
+```js
+// PRELUDE
+const project = "ENP", target = "To Do", key = "ENP-123";
+const boards = (await R("listJiraBoards", { projectKeyOrId: project })).values.filter(b => b.location?.projectKey === project);
+const columns = (await R("getJiraBoardConfig", { boardId: boards[0].id })).columnConfig.columns;
+const col = columns.find(c => c.name.toLowerCase() === target.toLowerCase());
+const transitions = (await R("listJiraIssueTransitions", { issueIdOrKey: key })).transitions.map(t => ({ id: t.id, name: t.name, to: t.to.name }));
+return { board: boards[0].name, columnStatuses: col?.statuses.map(s => s.name), transitions };
 ```
 
-`ATLASSIAN_API_USER` / `ATLASSIAN_API_TOKEN` / `ATLASSIAN_BASE_URL` are accepted as fallbacks.
+If the target is a column with more than one status, pick the status that the column's other issues use most, or ask the user. Then apply it:
 
-## Output
-
-Single-stream; stderr is errors only. **Markdown by default**; `--json` for raw JSON when you're going to parse it; `--quiet` suppresses stdout entirely. Issue keys render as OSC 8 hyperlinks on a TTY; set `NO_COLOR=1` to force `[text](url)` form.
-
-### Keeping the session clean (agent sessions)
-
-- Don't pass `--json` unless you're piping to `jq` or extracting a field. The markdown rendering is a fraction of the size and has everything you need.
-- Narrow reads: `--fields summary,status` on `view`/`search`, `--limit N` instead of `--all`, and skip `--comments` unless comments are the point.
-- Write commands (`edit`, `transition`, `assign`, `link`, `comment add`, `attach`): add `--quiet` and trust the exit code.
-- When the user asks to *see* something, reproduce the markdown output verbatim in your reply (not in a code fence) — the bash-output panel doesn't render markdown, only your reply does.
-
-## Workflow
-
-1. **Read** with `jira view` or `jira search`.
-2. **Draft** changes in a Markdown file (`<key>-plan.md`) — keep this file as source of truth.
-3. **Push** in one step: `jira edit KEY --md plan.md` (CLI converts MD→ADF internally).
-4. **Verify** with another `jira view`.
-
-## Links: direction reads left to right
-
-```bash
-jira link add A --blocks B        # A blocks B
-jira link add A --blocked-by B    # B blocks A  (same link, stated from A)
-jira link add A --to B --type Duplicate   # A duplicates B (non-Blocks types)
+```js
+// PRELUDE
+const keys = ["ENP-123", "ENP-234"], transitionId = "31";
+const out = [];
+for (const k of keys) out.push([k, (await A("transitionJiraIssue", { cloudId, issueIdOrKey: k, transitionId })).statusName]);
+return out;
 ```
 
-The positional is always the **subject of the sentence**. So a dependency chain written in reading order — "spike, then implementation" — is `link add SPIKE --blocks IMPL`.
+## Rank issues
 
-**Verifying direction: use JQL, not the rendered output.** `link list` labels are correct, but they're easy to misread on a `Blocks` link because Jira's REST field names (`inwardIssue`/`outwardIssue`) are inverted from intuition. The only unambiguous check is:
+Use `editJiraIssue` with `rankBeforeIssue` or `rankAfterIssue`. No separate rank tool exists. To put issues at the top of a column, rank the first one before the current top issue, and rank each next one after the one before it. This recipe can follow the transition loop in the same script.
 
-```bash
-jira search --jql 'issue in linkedIssues("ENP-408","blocks")'         # what ENP-408 blocks
-jira search --jql 'issue in linkedIssues("ENP-408","is blocked by")'  # what blocks ENP-408
-```
-
-When wiring up more than a couple of links, create them, then run one `linkedIssues()` query before reporting done. A whole dependency graph created backwards looks completely plausible in `link list` output.
-
-Don't hand-edit ADF JSON or edit descriptions in the web UI — both drift from the plan file.
-
-## Rich text: Markdown with containers
-
-`--md` accepts GitHub-flavored Markdown plus three fenced containers for ADF-only blocks:
-
-````markdown
-:::panel warning            <!-- info | warning | note | success | error -->
-**Heads up:** ...           <!-- Coloured admonition box. -->
-:::
-
-:::expand "Title"           <!-- Collapsible section; quotes optional. -->
-Body. Containers nest.
-:::
-
-:::quote                    <!-- Multi-paragraph blockquote, no `>` per line. -->
-...
-:::
-````
-
-HTML is not converted: `<details>`, `<br>` and similar tags become literal paragraph text. Use `:::expand` for a collapsible section.
-
-Containers nest; use `:::::` (more colons) to wrap a container holding a literal `:::` line. For **inline** ADF constructs MD can't express (status badges in running text, `@mention` with an accountId, `inlineCard`), hand-build ADF with `scripts/adf_builder.py` (`doc`, `para`, `panel`, `expand`, `b`, `link`, ...) and pass `--adf FILE` instead of `--md`. See `references/adf.md` for raw node shapes.
-
-## Common commands
-
-```bash
-jira view K [K2...]                                            # batch read; --comments, --fields
-jira search --jql "..." [--all] [--limit N]                    # JQL; --all paginates everything
-jira link add A --blocks B | --blocked-by B | --to B --type T   # A is always the sentence subject
-jira edit K --md plan.md                                        # also --summary, --add-labels, --remove-labels, --set-labels, --add-components, --remove-components, --set-components, --type, --assignee, --sprint
-jira edit K --sprint current                                    # current/active sprint on the issue's board (or <id>, none/backlog)
-jira create --project P --type Story --parent E --summary "..." --md s.md
-jira create --from K                                            # REST clone replacement: preserves parent, drops comments
-jira create-bulk issues.json                                    # JSON array; one round-trip; prefer for 5+ issues
-jira link add A --blocks B                                      # "A blocks B"; also --blocked-by, --to
-jira link list K   /   link delete <id>   /   link types
-jira transition K [STATUS]                                      # no STATUS = list available transitions
-jira comment add K --md u.md [--edit-last]                      # add new, or edit your most recent
-jira attach K file.png [more.pdf ...]                           # upload file attachment(s)
-jira assign K (@me | email | "Display Name" | none | default)
-jira users QUERY                                                # find accountId by name/email
-jira issue-types P   /   me   /   ping
-```
-
-Out of scope (use the Jira web UI): `clone` (use `create --from`), `archive`/`unarchive`/`delete`, bulk-edit/transition/assign-by-JQL, cross-project clone.
-
-## JQL patterns
-
-```text
-project = ENP AND type = Bug AND status != Done
-assignee = currentUser() AND status != Done
-parent = ENP-44                                  # epic's children
-"Epic Link" = ENP-44                             # legacy fallback if parent returns 0
-project = ENP AND labels = 'tech-debt'
-project = ENP AND updated >= -7d ORDER BY updated DESC
-```
-
-## `create-bulk` JSON schema
-
-Input is a JSON array; each item:
-
-```json
-{
-  "project": "ENP",
-  "type": "Story",
-  "summary": "...",
-  "parent": "ENP-44",
-  "labels": ["api"],
-  "components": ["kestrel"],
-  "assignee": "alice@example.com",
-  "description_md": "# Heading\n\nBody..."
+```js
+// PRELUDE
+const keys = ["ENP-123", "ENP-234"], statuses = ["Selected for Development", "Development", "Ready For Development"];
+const jql = `project = ENP AND status in (${statuses.map(s => `"${s}"`).join(",")}) ORDER BY Rank ASC`;
+const top = (await A("searchJiraIssuesUsingJql", { cloudId, jql, maxResults: 1 })).issues[0]?.key;
+let prev = null;
+for (const k of keys) {
+  if (k !== top) await A("editJiraIssue", { cloudId, issueIdOrKey: k, ...(prev ? { rankAfterIssue: prev } : { rankBeforeIssue: top }) });
+  prev = k;
 }
+return (await A("searchJiraIssuesUsingJql", { cloudId, jql, maxResults: keys.length + 1 })).issues.map(i => i.key);
 ```
 
-`project`, `type`, `summary` required. `description_md` and `description_adf` are mutually exclusive.
+## Create issues
 
-## Reference files
+Write each description to a body file first. Then create all the issues in one script. `parent` takes the epic key as a string. The result has the new key, and the create sets `parent` when it succeeds.
 
-- `references/gotchas.md` — Jira API landmines the CLI can't shield you from
-- `references/adf.md` — ADF node/mark reference for raw-ADF use
-- `scripts/jira` — the CLI (PEP-723; runs through `uv`, already on `PATH`)
-- `scripts/adf_{from,to,builder}.py` — MD↔ADF helpers; used by the CLI, also callable directly
+```js
+// PRELUDE
+const items = [["tickets/a.md", "Summary A"], ["tickets/b.md", "Summary B"]];
+const out = [];
+for (const [path, summary] of items) {
+  const description = await tools.read({ path });
+  out.push([path, (await A("createJiraIssue", { cloudId, projectKey: "ENP", issueType: "Task", parent: "ENP-100", summary, description })).key]);
+}
+return out;
+```
+
+Verify with one JQL search, such as `parent = ENP-100 ORDER BY created DESC`. Body text cannot refer to local files, because the ticket worker cannot open them.
+
+## Descriptions and comments: the body file
+
+A body file holds one description or comment, such as `ENP-123-description.md`. The body file is the source of truth. Its extension sets the format: `.md` is Markdown, and `.html` is HTML.
+
+1. Pull the body into a file with the script below. Skip this step for a new issue.
+2. Change the file with the edit tool, or write a new file.
+3. Push the file with the script below.
+4. Pull again to verify the result.
+
+Make each later change in the file and push again. If the user edited the issue in the web UI, pull first.
+
+Pull. The script writes the body to disk, so the body does not pass through your output:
+
+```js
+// PRELUDE
+const key = "ENP-123";
+const d = await A("getJiraIssue", { cloudId, issueIdOrKey: key });
+const path = `${key}-description.${d.appliedContentFormat === "html" ? "html" : "md"}`;
+await tools.write({ path, content: d.fields.description ?? "" });
+return path;
+```
+
+Push:
+
+```js
+// PRELUDE
+const key = "ENP-123", path = "ENP-123-description.html";
+const body = await tools.read({ path });
+const contentFormat = path.endsWith(".html") ? "html" : "markdown";
+await A("editJiraIssue", { cloudId, issueIdOrKey: key, fields: { description: body }, contentFormat });
+return "ok";
+```
+
+For a comment, pass the body as `commentBody` to `addOrEditJiraIssueComment`. To change a comment, get its `commentId` from `listJiraIssueComments`, and pull with `responseContentFormat: "html"`.
+
+### Pick the format
+
+- **Markdown:** use it by default. It covers headings, lists, task lists, tables, code blocks, quotes, links, bold, italic, and inline code.
+- **HTML:** use it when the body needs a panel, an expand, a mention, a status badge, a date, an emoji, colored text, or an image.
+- **Keep the format that the pull gave you.** If the pull wrote an `.html` file, the body holds nodes that Markdown cannot hold. A Markdown push of that body deletes them.
+
+Before you write HTML, get the element shapes and the nesting rules:
+
+```js
+// PRELUDE
+return (await R("getContentFormatGuide", { toolName: "editJiraIssue" })).body;
+```
+
+The guide covers Confluence too. Column layouts (`<section data-type="layout-*">`) are Confluence only, and Jira refuses them.
+
+## Links
+
+Use `W("createJiraIssueLink", { linkType, inwardIssue, outwardIssue })`. With `linkType: "Blocks"`, `inwardIssue` blocks `outwardIssue`. "Spike, then implementation" is `inwardIssue: SPIKE`, `outwardIssue: IMPL`.
+
+After you create links, verify the direction with JQL before you report:
+
+```
+issue in linkedIssues("ENP-345","blocks")         -- what ENP-345 blocks
+issue in linkedIssues("ENP-345","is blocked by")  -- what blocks ENP-345
+```
+
+## Jira facts
+
+- **An epic child uses `parent`.** Do not also create a link to the epic. Find children with `parent = KEY`. If an old project returns nothing, use `"Epic Link" = KEY`.
+- **Names differ per project.** Before a bulk operation in an unfamiliar project, list the transitions, issue types, and link types.
+- **Custom fields go by name** in `additional_fields`, such as `{"Story Points": 8}`.
+- **To attach a file,** use `uploadAttachmentToJiraIssue`. It has two phases, and the first phase gives a shell command to run.
+- **No tool deletes an issue link.** Tell the user to delete it in the web UI.
+- **No tool creates issues in bulk.** Call `createJiraIssue` once for each issue.
