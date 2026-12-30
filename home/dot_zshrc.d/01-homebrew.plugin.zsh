@@ -20,6 +20,4 @@ if command -v brew &>/dev/null; then
     /opt/homebrew/opt/make/libexec/gnubin/
     $path
   )
-
-  FPATH=$(brew --prefix)/share/zsh-completions:$FPATH
 fi

@@ -60,7 +60,7 @@ alias ctmp='cd ~/tmp'
 # alias rdesktop="command rdesktop -r clipboard:PRIMARYCLIPBOARD -g 1366x768"
 
 if command -v hub &> /dev/null; then
-  alias git=hub
+  alias git='GITHUB_TOKEN=$(gh auth token) hub'
 fi
 
 # vim: set ft=sh ts=2 sw=2 tw=0 :

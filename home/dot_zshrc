@@ -19,6 +19,7 @@ path=(
 [[ -d ~/.zsh_completions ]] || mkdir ~/.zsh_completions
 fpath=(
   ~/.zsh_completions
+  /opt/homebrew/share/zsh-completions
   $fpath
 )
 
@@ -41,9 +42,6 @@ zcomet load romkatv/powerlevel10k
 zcomet load agkozak/zsh-z
 zcomet load mollifier/cd-gitroot
 zcomet load reegnz/jq-zsh-plugin
-
-# Load Ibotta shell tools
-#zcomet load ibotta/shell-tools@ver/new-structure
 
 # History substring search
 zcomet load zsh-users/zsh-history-substring-search
@@ -68,6 +66,9 @@ zstyle ':fzf-tab:*' fzf-min-height 15
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -F -g -h --group-directories-first --git --icons --color-scale --color=always --hyperlink -1 $realpath'
 zstyle ':fzf-tab:*' fzf-bindings 'space:accept'
 
+# Load and cache completions
+zcomet compinit
+
 # Load local configurations
 for f in ~/.zshrc.d/*.plugin.zsh; do zcomet snippet "${f}"; done
 for f in ~/.zshrc-private.d/*.plugin.zsh; do zcomet snippet "${f}"; done
@@ -79,9 +80,6 @@ bindkey '^ ' autosuggest-accept
 # catppuccin theme for syntax highlighting (uncomment to enable)
 zcomet load elementalvoid/zsh-fast-syntax-highlighting
 # fast-theme catppuccin 2>&1 >/dev/null
-
-# Load and cache completions
-zcomet compinit
 
 # Load p10k configuration
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

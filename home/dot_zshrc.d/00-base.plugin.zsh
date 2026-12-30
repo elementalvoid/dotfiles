@@ -37,6 +37,9 @@ export LESS="-R"
 alias less='bat --paging always --wrap never'
 alias yaml='less -l yaml'
 
+# plannotator: no anonymous daily ping (DO_NOT_TRACK no longer stops it)
+export NO_ANON_PING=1
+
 # unified diff for k8s/argocd
 export KUBECTL_EXTERNAL_DIFF='diff -u --label=current --label=desired'
 
