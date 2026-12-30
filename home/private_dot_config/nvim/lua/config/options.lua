@@ -25,3 +25,17 @@ opt.writebackup = false -- disable making a backup before overwriting a file
 vim.g.autoformat = false
 
 vim.g.lazyvim_python_lsp = "ty"
+
+-- helm-ls marks every */templates/*.yaml as helm; only do that inside a real chart.
+vim.filetype.add({
+  pattern = {
+    [".*/templates/[^/]*%.ya?ml"] = {
+      function(path)
+        if not vim.fs.root(path, "Chart.yaml") then
+          return "yaml"
+        end
+      end,
+      { priority = 10 },
+    },
+  },
+})
